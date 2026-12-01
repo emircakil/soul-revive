@@ -282,7 +282,6 @@ namespace SoulsRevive
         const int Scale3 = 3, CaptionHeight = 24;
         static readonly Color Key = Color.FromArgb(255, 0, 255);
         readonly TimerEngine engine;
-        readonly ToolTip tip = new ToolTip();
         int frame;
         bool dragging, moved;
         Point dragOffset;
@@ -292,13 +291,12 @@ namespace SoulsRevive
         public MascotForm(TimerEngine engine, ContextMenuStrip menu)
         {
             this.engine = engine;
-            Text = "Soul Revive"; AccessibleName = Ui.MascotButton;
+            Text = "Soul Revive"; AccessibleName = Ui.MascotButton; AccessibleDescription = Ui.MascotHint;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None; DoubleBuffered = true;
             BackColor = Key; TransparencyKey = Key;
             ClientSize = new Size(Dpi.S(PixelArt.MascotWidth * Scale3), Dpi.S(PixelArt.MascotHeight * Scale3 + CaptionHeight));
             ContextMenuStrip = menu;
-            tip.SetToolTip(this, Ui.MascotHint);
             MouseDown += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) { dragging = true; moved = false; dragOffset = e.Location; Capture = true; } };
             MouseMove += delegate (object s, MouseEventArgs e)
             {
@@ -330,7 +328,6 @@ namespace SoulsRevive
         public void Tick(int value)
         {
             frame = value;
-            tip.SetToolTip(this, Ui.MascotHint);
             Invalidate();
         }
 
@@ -355,8 +352,6 @@ namespace SoulsRevive
                     if (dx != 0 || dy != 0) Theme.Label(g, caption, 11, Color.FromArgb(20, 23, 28), new Rectangle(area.X + dx, area.Y + dy, area.Width, area.Height), ContentAlignment.MiddleCenter);
             Theme.Label(g, caption, 11, engine.Due ? Color.FromArgb(255, 214, 140) : Color.FromArgb(241, 232, 207), area, ContentAlignment.MiddleCenter);
         }
-
-        protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
     }
 
     static class NativeWindowing
