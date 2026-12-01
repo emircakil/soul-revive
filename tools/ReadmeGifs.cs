@@ -12,7 +12,7 @@ namespace SoulsRevive
         static void Main(string[] args)
         {
             Directory.CreateDirectory(args[0]);
-            Write(Path.Combine(args[0],"day-night-cycle.gif"),176,delegate(int frame) {
+            Write(Path.Combine(args[0],"day-night-cycle.gif"),176,172,92,delegate(int frame) {
                 double progress=Math.Min(1,frame/159.0);
                 bool sharpening=frame>=8&&frame<120;
                 // The round ends at frame 159; the knight then sinks to one knee over KneelFrames frames.
@@ -20,15 +20,31 @@ namespace SoulsRevive
                 return PixelArt.Scene(1-progress,false,frame,5.5+15*progress,false,
                     sharpening?WorkAction.Sharpen:WorkAction.Idle,sharpening?frame-8:0,kneel);
             });
-            Write(Path.Combine(args[0],"solaire-chill.gif"),PixelArt.TavernArrivalFrames+128,
+            Write(Path.Combine(args[0],"solaire-chill.gif"),PixelArt.TavernArrivalFrames+128,172,92,
                 delegate(int frame) {return PixelArt.Tavern(frame);});
+            // Mascot mode: reading, asleep on a break, chill with a mug, and waving when a break is due.
+            // 240 frames (30 s) is a common multiple of the breathing, page, sip and Z cycles, so it loops cleanly.
+            var poses=new[]{MascotPose.Reading,MascotPose.Sleeping,MascotPose.Drinking,MascotPose.Alert};
+            const int slot=PixelArt.MascotWidth+12;
+            Write(Path.Combine(args[0],"mascot-mode.gif"),240,slot*poses.Length,PixelArt.MascotHeight+8,delegate(int frame) {
+                var sheet=new Bitmap(slot*poses.Length,PixelArt.MascotHeight+8);
+                using(var g=Graphics.FromImage(sheet))
+                {
+                    g.Clear(ColorTranslator.FromHtml("#1F3550"));
+                    g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                    for(int i=0;i<poses.Length;i++)using(var sprite=PixelArt.Mascot(poses[i],frame))
+                        g.DrawImage(sprite,new Rectangle(i*slot+6,4,PixelArt.MascotWidth,PixelArt.MascotHeight));
+                }
+                return sheet;
+            });
         }
-        static void Write(string path,int count,Func<int,Bitmap> render)
+        static void Write(string path,int count,int width,int height,Func<int,Bitmap> render)
         {
             using(var stream=File.Create(path))using(var writer=new BinaryWriter(stream))
             {
                 writer.Write(System.Text.Encoding.ASCII.GetBytes("GIF89a"));
-                writer.Write((ushort)516);writer.Write((ushort)276);
+                writer.Write((ushort)(width*3));writer.Write((ushort)(height*3));
                 writer.Write(new byte[]{0x70,0,0});
                 writer.Write(new byte[]{0x21,0xFF,0x0B});
                 writer.Write(System.Text.Encoding.ASCII.GetBytes("NETSCAPE2.0"));
@@ -64,7 +80,7 @@ namespace SoulsRevive
             using(var decoded=Image.FromFile(path))
             {
                 int actual=decoded.GetFrameCount(FrameDimension.Time);
-                if(actual!=count||decoded.Width!=516||decoded.Height!=276)throw new Exception("Invalid animation dimensions or frame count.");
+                if(actual!=count||decoded.Width!=width*3||decoded.Height!=height*3)throw new Exception("Invalid animation dimensions or frame count.");
                 byte[] delays=decoded.GetPropertyItem(0x5100).Value;
                 int duration=0;
                 for(int frame=0;frame<count;frame++)

@@ -30,6 +30,7 @@
     <Compile Include="../src/WorkAnimations.cs" Link="Shared/WorkAnimations.cs" />
     <Compile Include="../src/Presentation.cs" Link="Shared/Presentation.cs" />
     <Compile Include="../src/SoundSynth.cs" Link="Shared/SoundSynth.cs" />
+    <Compile Include="../src/Mascot.cs" Link="Shared/Mascot.cs" />
   </ItemGroup>
 
 </Project>

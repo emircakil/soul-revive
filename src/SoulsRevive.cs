@@ -139,6 +139,8 @@ namespace SoulsRevive
     {
         public bool Primary;
         public bool GearIcon;
+        /// <summary>Draws a small knight helmet: the button that turns the window into the desktop mascot.</summary>
+        public bool MascotIcon;
         bool hover;
         public EmberButton(string text, Rectangle bounds, bool primary)
         {
@@ -175,6 +177,19 @@ namespace SoulsRevive
                     for (int y = 0; y < pixels.Length; y++)
                         for (int x = 0; x < pixels[y].Length; x++)
                             if (pixels[y][x] == '1') g.FillRectangle(ink, (r.Width - 14) / 2 + x, (r.Height - 14) / 2 + y, 1, 1);
+            }
+            else if (MascotIcon)
+            {
+                int ox = (r.Width - 14) / 2, oy = (r.Height - 14) / 2;
+                using (var ink = new SolidBrush(Enabled ? Theme.Gold : Theme.Muted))
+                using (var cut = new SolidBrush(bg))
+                {
+                    g.FillRectangle(ink, ox + 6, oy, 2, 2);
+                    g.FillRectangle(ink, ox + 3, oy + 2, 8, 9);
+                    g.FillRectangle(ink, ox + 1, oy + 11, 12, 3);
+                    g.FillRectangle(cut, ox + 4, oy + 5, 6, 1);
+                    g.FillRectangle(cut, ox + 5, oy + 8, 1, 1); g.FillRectangle(cut, ox + 8, oy + 8, 1, 1);
+                }
             }
             else
             {

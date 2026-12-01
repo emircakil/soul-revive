@@ -53,6 +53,16 @@ namespace SoulsRevive
         public static string Settings { get { return L.Text("Ayarlar", "Settings"); } }
         public static string Minimize { get { return L.Text("Görev çubuğuna küçült", "Minimize to taskbar"); } }
         public static string HideToTray { get { return L.Text("Tepsiye gizle", "Hide in tray"); } }
+        public static string MascotButton { get { return L.Text("Maskot moduna geç", "Mascot mode"); } }
+        public static string MascotHint { get { return L.Text("Çift tıkla: pencereyi aç · Sürükle: taşı", "Double-click: open window · Drag: move"); } }
+        /// <summary>The short line under the desktop mascot.</summary>
+        public static string MascotCaption(TimerEngine e)
+        {
+            var p = e.P;
+            if (p.Chill) return Clock(e);
+            if (e.Due) return L.Text("MOLA!", "BREAK!");
+            return (p.Paused ? "II " : "") + TimeText(p.Remaining);
+        }
         public static string Today { get { return L.Text("BUGÜN", "TODAY"); } }
         public static string Total { get { return L.Text("TOPLAM", "TOTAL"); } }
         public static string Health { get { return L.Text("CAN", "HP"); } }

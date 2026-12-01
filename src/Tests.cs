@@ -297,6 +297,7 @@ namespace SoulsRevive
                 Check(CountColor(full,"#FFD48B")>CountColor(low,"#FFD48B")&&CountColor(low,"#A24628")>0,"bonfire burns lower as the round runs out");
             using(var standing=PixelArt.Scene(0,false,0,20.5,false,WorkAction.Idle,0,0))using(var sinking=PixelArt.Scene(0,false,0,20.5,false,WorkAction.Idle,0,2))using(var knelt=PixelArt.Scene(0,false,0,20.5,false,WorkAction.Idle,0,PixelArt.KneelFrames))using(var still=PixelArt.Scene(0,false,0,20.5,false))
             {Check(!SamePixels(standing,sinking)&&!SamePixels(sinking,knelt)&&SamePixels(knelt,still),"knight sinks to one knee instead of snapping");sinking.Save(Path.Combine(output,"kneel-sinking.png"));}
+            RunMascotChecks(output);
             using(var landed=PixelArt.Scene(1,false,0,12,false,WorkAction.TendFire,74))using(var gone=PixelArt.Scene(1,false,0,12,false,WorkAction.TendFire,88))
                 Check(HasColor(landed,ColorTranslator.FromHtml("#2A1A16"))&&!HasColor(gone,ColorTranslator.FromHtml("#2A1A16")),"thrown log burns away in the fire");
             Theme.Light=false;L.Language="tr";using(var setup=new SetupDialog())Render(setup,output,"setup");
@@ -310,6 +311,35 @@ namespace SoulsRevive
             int[] minutes={95,140,0,180,60,130};
             for(int i=0;i<minutes.Length;i++)list.Add(new DayRecord{Day=Preferences.DayKey(DateTime.Today.AddDays(i-6)),WorkSeconds=minutes[i]*60});
             return list;
+        }
+        static void RunMascotChecks(string output)
+        {
+            var sprites=new System.Collections.Generic.List<Bitmap>();
+            foreach(MascotPose pose in Enum.GetValues(typeof(MascotPose))){var sprite=PixelArt.Mascot(pose,20);sprites.Add(sprite);sprite.Save(Path.Combine(output,"mascot-"+pose+".png"));}
+            bool distinct=true;for(int i=0;i<sprites.Count;i++)for(int j=i+1;j<sprites.Count;j++)if(SamePixels(sprites[i],sprites[j]))distinct=false;
+            Check(distinct,"each mascot pose looks different");
+            Check(sprites.TrueForAll(s=>s.GetPixel(0,0).A==0&&s.GetPixel(PixelArt.MascotWidth-1,PixelArt.MascotHeight/2).A==0),"mascot background is transparent");
+            Check(sprites.TrueForAll(s=>{for(int y=0;y<s.Height;y++)for(int x=0;x<s.Width;x++){int a=s.GetPixel(x,y).A;if(a!=0&&a!=255)return false;}return true;}),"mascot has no half-transparent edge pixels");
+            foreach(var sprite in sprites)sprite.Dispose();
+            using(var a=PixelArt.Mascot(MascotPose.Reading,10))using(var b=PixelArt.Mascot(MascotPose.Reading,PixelArt.PageTurnFrames+2))Check(!SamePixels(a,b),"mascot turns pages while reading");
+            using(var a=PixelArt.Mascot(MascotPose.Drinking,0))using(var b=PixelArt.Mascot(MascotPose.Drinking,24))Check(!SamePixels(a,b),"mascot sips in chill mode");
+            var p=new Preferences();var e=new TimerEngine(p);
+            Check(PixelArt.MascotPoseFor(e)==MascotPose.Reading,"mascot reads while working");
+            e.BeginBreak();Check(PixelArt.MascotPoseFor(e)==MascotPose.Sleeping,"mascot sleeps during a break");
+            e.SetChill(true);Check(PixelArt.MascotPoseFor(e)==MascotPose.Drinking,"mascot drinks in chill mode");
+            e.SetChill(false);p.Remaining=0;Check(PixelArt.MascotPoseFor(e)==MascotPose.Alert&&Ui.MascotCaption(e).EndsWith("!"),"mascot waves when a break is due");
+            Storage.DirectoryPath=Path.Combine(output,"mascot-"+Guid.NewGuid().ToString("N"));
+            var mp=new Preferences();
+            using(var companion=new Companion(mp,true))
+            {
+                companion.Show();Application.DoEvents();
+                companion.EnterMascot();Application.DoEvents();
+                Check(companion.MascotShowing&&!companion.Visible&&mp.MascotMode,"mascot button swaps the window for the desktop mascot");
+                companion.Reveal();Application.DoEvents();
+                Check(!companion.MascotShowing&&companion.Visible&&!mp.MascotMode,"double-clicking the mascot brings the window back");
+                companion.Hide();
+            }
+            using(var form=new MascotForm(e,null)){form.Place(int.MinValue,int.MinValue);Check(Screen.PrimaryScreen.WorkingArea.Contains(form.Bounds),"mascot starts on screen");Render(form,output,"mascot-window");}
         }
         static void RunFeatureChecks(string output)
         {

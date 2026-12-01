@@ -148,6 +148,19 @@ namespace SoulsRevive.Cross
                 int peak = kneel; kneel = PixelArt.StepKneel(kneel, false);
                 Check(peak == PixelArt.KneelFrames && kneel == PixelArt.KneelFrames - 1, "kneel holds while expired and reverses after a snooze");
             }
+            {
+                var poses = (MascotPose[])Enum.GetValues(typeof(MascotPose));
+                var sprites = poses.Select(pose => PixelArt.Mascot(pose, 20)).ToArray();
+                bool distinct = true;
+                for (int i = 0; i < sprites.Length; i++) for (int j = i + 1; j < sprites.Length; j++) if (sprites[i].Canvas.Pixels.SequenceEqual(sprites[j].Canvas.Pixels)) distinct = false;
+                Check(distinct && sprites.All(sp => sp.Canvas.Pixels[0] >> 24 == 0 && sp.Canvas.Pixels.All(c => c >> 24 is 0 or 255)), "mascot poses differ and have clean transparent edges");
+                using (var turning = PixelArt.Mascot(MascotPose.Reading, PixelArt.PageTurnFrames + 2)) Check(!turning.Canvas.Pixels.SequenceEqual(PixelArt.Mascot(MascotPose.Reading, 10).Canvas.Pixels), "mascot turns pages");
+                var m = new Preferences(); var me = new TimerEngine(m);
+                bool poseMap = PixelArt.MascotPoseFor(me) == MascotPose.Reading;
+                me.BeginBreak(); poseMap &= PixelArt.MascotPoseFor(me) == MascotPose.Sleeping;
+                me.SetChill(true); poseMap &= PixelArt.MascotPoseFor(me) == MascotPose.Drinking;
+                Check(poseMap, "mascot reads at work, sleeps on breaks and drinks in chill mode");
+            }
             using (var dusk = PixelArt.Scene(1, false, 0, 17.5, false))
             using (var night = PixelArt.Scene(1, false, 0, 21, false))
             using (var noon = PixelArt.Scene(1, false, 0, 12, false))

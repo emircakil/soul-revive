@@ -25,6 +25,16 @@ namespace SoulsRevive.Cross
         (int, int, bool, bool, bool, WorkAction, int, int, int, int, int, int) sceneKey, previewKey;
 
         int frame, chillFrame, currentFps, kneel;
+
+        // Desktop mascot: the same window, borderless, transparent and small.
+        const int MascotScale = 3, MascotCaption = 24;
+        static int MascotWindowWidth => PixelArt.MascotWidth * MascotScale;
+        static int MascotWindowHeight => PixelArt.MascotHeight * MascotScale + MascotCaption;
+        bool mascotMode, mascotDragging, mascotMoved;
+        Vector2 mascotGrab, normalPosition;
+        double lastMascotClick = -1;
+        Texture2D mascotTexture;
+        (MascotPose, int, int, int, int) mascotKey = (MascotPose.Reading, -1, -1, -1, -1);
         float frameTimer, saveTimer, sessionTimer, showTimer;
         bool quit, wasLocked;
         Preferences draft;
@@ -90,6 +100,8 @@ namespace SoulsRevive.Cross
         void Save(bool authoritative = false)
         {
             Vector2 position = Raylib.GetWindowPosition();
+            // In mascot mode the window is the mascot; the main window keeps its last spot.
+            if (mascotMode) { p.MascotX = (int)position.X; p.MascotY = (int)position.Y; position = normalPosition; }
             p.X = (int)position.X; p.Y = (int)position.Y;
             if (!Storage.Save(p, authoritative)) Flash(Ui.SaveFailed + " " + Storage.LastError, 10);
         }
@@ -145,7 +157,8 @@ namespace SoulsRevive.Cross
             PixelArt.Equipped = KnightEquipment.From(p);
             kneel = engine.Due ? PixelArt.KneelFrames : 0;
 
-            Raylib.SetConfigFlags(ConfigFlags.AlwaysRunWindow | ConfigFlags.HighDpiWindow);
+            // A transparent framebuffer is only used by mascot mode; the main window paints opaque.
+            Raylib.SetConfigFlags(ConfigFlags.AlwaysRunWindow | ConfigFlags.HighDpiWindow | ConfigFlags.TransparentWindow);
             Raylib.InitWindow(Width, Height, "Soul Revive");
             if (!Raylib.IsWindowReady())
                 throw new InvalidOperationException("Cannot create the desktop window. Check the display session and OpenGL support.");
@@ -181,7 +194,12 @@ namespace SoulsRevive.Cross
             audio.Apply(p);
             session = new DesktopSession { WantIdle = p.IdlePause };
             Autostart.Refresh();
+            Image blank = Raylib.GenImageColor(PixelArt.MascotWidth, PixelArt.MascotHeight, Color.Blank);
+            mascotTexture = Raylib.LoadTextureFromImage(blank);
+            Raylib.UnloadImage(blank);
+            Raylib.SetTextureFilter(mascotTexture, TextureFilter.Point);
             if (startMinimized) Raylib.MinimizeWindow();
+            else if (p.MascotMode) EnterMascot();
 
             engine.Changed += reason =>
             {
@@ -192,7 +210,7 @@ namespace SoulsRevive.Cross
                 if (reason == TimerEvent.Due)
                 {
                     Notifier.Show(Ui.DueTitle, Ui.DueText);
-                    if (p.FocusOnDue) { Raylib.RestoreWindow(); Raylib.SetWindowFocused(); }
+                    if (p.FocusOnDue) { LeaveMascot(); Raylib.RestoreWindow(); Raylib.SetWindowFocused(); }
                 }
                 if (reason == TimerEvent.Revived) { Flash(Ui.RevivedBanner, 8); Notifier.Show(Ui.RevivedTitle, Ui.RevivedText); }
                 if (p.Sound && reason is TimerEvent.Due or TimerEvent.Revived) audio.Remind();
@@ -258,6 +276,11 @@ namespace SoulsRevive.Cross
             ApplySettings(); activeOverlay = 0;
             if (p.Remaining != remaining || p.TotalWorkSeconds != total || p.ArmorStyle == armor || p.LongBreakEvery != 4 || p.DailyGoalMinutes != 90)
                 throw new InvalidOperationException("Settings save changed the timer or failed to apply.");
+            EnterMascot(); Draw(); Draw();
+            Capture(Path.Combine(Path.GetDirectoryName(screenshot), Path.GetFileNameWithoutExtension(screenshot) + "-mascot.png"));
+            if (!mascotMode || !p.MascotMode || Raylib.GetScreenWidth() != MascotWindowWidth) throw new InvalidOperationException("Mascot mode did not open.");
+            LeaveMascot(); Draw();
+            if (mascotMode || p.MascotMode || Raylib.GetScreenWidth() != Width) throw new InvalidOperationException("Mascot mode did not return to the window.");
             const int views = 10;
             foreach (string language in new[] { "tr", "en" })
             foreach (bool light in new[] { false, true })
@@ -276,7 +299,7 @@ namespace SoulsRevive.Cross
                 }
             }
             CancelSettings(); activeOverlay = 0; p.Chill = false; p.InBreak = false;
-            Console.WriteLine($"PASS native window, Turkish glyphs, settings transactions and {views * 4} UI previews");
+            Console.WriteLine($"PASS native window, Turkish glyphs, settings transactions, mascot mode and {views * 4 + 1} UI previews");
         }
 
         void Update(float dt)
@@ -291,6 +314,8 @@ namespace SoulsRevive.Cross
                 CancelSettings();
                 activeOverlay = 0;
             }
+            else if (Raylib.IsKeyPressed(KeyboardKey.Escape) && mascotMode) LeaveMascot();
+            if (mascotMode) UpdateMascotMouse();
             if (activeOverlay == 0)
             {
                 if (Raylib.IsKeyPressed(KeyboardKey.Space) && !p.Chill) Ui.RunSecondary(engine);
@@ -321,7 +346,7 @@ namespace SoulsRevive.Cross
 
             // A second launch asks this window to come forward.
             showTimer += dt;
-            if (showTimer >= 1f) { showTimer = 0; if (AppFiles.TakeShowRequest()) { Raylib.RestoreWindow(); Raylib.SetWindowFocused(); } }
+            if (showTimer >= 1f) { showTimer = 0; if (AppFiles.TakeShowRequest()) { LeaveMascot(); Raylib.RestoreWindow(); Raylib.SetWindowFocused(); } }
 
             sessionTimer += dt;
             if (sessionTimer >= 1f)
@@ -370,9 +395,105 @@ namespace SoulsRevive.Cross
             if (engine.PauseForIdle(idle, DateTime.Now)) { Save(true); Flash(Ui.IdleBanner, 30); }
         }
 
+        /// <summary>Hides the main view and leaves the knight on the desktop as a small mascot.</summary>
+        void EnterMascot()
+        {
+            if (mascotMode) return;
+            CancelSettings(); activeOverlay = 0;
+            normalPosition = Raylib.GetWindowPosition();
+            mascotMode = true;
+            Raylib.SetWindowState(ConfigFlags.UndecoratedWindow | ConfigFlags.TopmostWindow);
+            Raylib.SetWindowSize(MascotWindowWidth, MascotWindowHeight);
+            int monitor = Raylib.GetCurrentMonitor();
+            Vector2 origin = Raylib.GetMonitorPosition(monitor);
+            int mw = Raylib.GetMonitorWidth(monitor), mh = Raylib.GetMonitorHeight(monitor);
+            bool saved = false;
+            for (int i = 0; i < Raylib.GetMonitorCount(); i++)
+            {
+                Vector2 o = Raylib.GetMonitorPosition(i);
+                if (p.MascotX >= o.X && p.MascotY >= o.Y && p.MascotX + MascotWindowWidth <= o.X + Raylib.GetMonitorWidth(i) && p.MascotY + MascotWindowHeight <= o.Y + Raylib.GetMonitorHeight(i)) saved = true;
+            }
+            if (saved) Raylib.SetWindowPosition(p.MascotX, p.MascotY);
+            else Raylib.SetWindowPosition((int)origin.X + mw - MascotWindowWidth - 24, (int)origin.Y + mh - MascotWindowHeight - 64);
+            p.MascotMode = true;
+            Save();
+        }
+
+        void LeaveMascot()
+        {
+            if (!mascotMode) return;
+            Save(); // Remember where the mascot was.
+            mascotMode = false; mascotDragging = false;
+            Raylib.ClearWindowState(ConfigFlags.UndecoratedWindow);
+            ApplyTopmost();
+            Raylib.SetWindowSize(Width, Height);
+            Raylib.SetWindowPosition((int)normalPosition.X, (int)normalPosition.Y);
+            p.MascotMode = false;
+            Save();
+        }
+
+        void UpdateMascotMouse()
+        {
+            Vector2 mouse = Raylib.GetMousePosition();
+            if (Raylib.IsMouseButtonPressed(MouseButton.Left))
+            {
+                double now = Raylib.GetTime();
+                if (lastMascotClick >= 0 && now - lastMascotClick < .35) { lastMascotClick = -1; LeaveMascot(); return; }
+                lastMascotClick = now;
+                mascotDragging = true; mascotMoved = false; mascotGrab = mouse;
+            }
+            if (mascotDragging && Raylib.IsMouseButtonDown(MouseButton.Left))
+            {
+                // The window follows the cursor, so the grab point stays under it.
+                Vector2 delta = mouse - mascotGrab;
+                if (Math.Abs(delta.X) + Math.Abs(delta.Y) >= 1)
+                {
+                    Vector2 at = Raylib.GetWindowPosition() + delta;
+                    Raylib.SetWindowPosition((int)at.X, (int)at.Y);
+                    mascotMoved = true; lastMascotClick = -1;
+                }
+            }
+            if (mascotDragging && Raylib.IsMouseButtonReleased(MouseButton.Left)) { mascotDragging = false; if (mascotMoved) Save(); }
+        }
+
+        unsafe void DrawMascot()
+        {
+            MascotPose pose = PixelArt.MascotPoseFor(engine);
+            var equipment = KnightEquipment.From(p);
+            var key = (pose, frame, equipment.Armor, equipment.Sword, equipment.Shield);
+            if (!key.Equals(mascotKey))
+            {
+                mascotKey = key;
+                var previous = PixelArt.Equipped;
+                try
+                {
+                    PixelArt.Equipped = equipment;
+                    using var image = PixelArt.Mascot(pose, frame);
+                    fixed (uint* pixels = image.Canvas.Pixels) Raylib.UpdateTexture(mascotTexture, pixels);
+                }
+                finally { PixelArt.Equipped = previous; }
+            }
+            Raylib.DrawTexturePro(mascotTexture, new Rectangle(0, 0, PixelArt.MascotWidth, PixelArt.MascotHeight),
+                new Rectangle(0, 0, MascotWindowWidth, PixelArt.MascotHeight * MascotScale), Vector2.Zero, 0, Color.White);
+            string caption = Ui.MascotCaption(engine);
+            int top = PixelArt.MascotHeight * MascotScale + 2;
+            // Dark outline: readable on any wallpaper.
+            for (int dx = -2; dx <= 2; dx += 2)
+                for (int dy = -2; dy <= 2; dy += 2)
+                    if (dx != 0 || dy != 0) DrawCenteredText(caption, dx, top + dy, MascotWindowWidth, 20, new Color(20, 23, 28, 255));
+            DrawCenteredText(caption, 0, top, MascotWindowWidth, 20, engine.Due ? new Color(255, 214, 140, 255) : new Color(241, 232, 207, 255));
+        }
+
         void Draw()
         {
             Raylib.BeginDrawing();
+            if (mascotMode)
+            {
+                Raylib.ClearBackground(Color.Blank);
+                DrawMascot();
+                Raylib.EndDrawing();
+                return;
+            }
             Raylib.ClearBackground(HexColor(CrossTheme.BackgroundHex));
             DrawCompanion();
             if (activeOverlay == 1 && draft != null) DrawSettingsOverlay();
@@ -397,7 +518,14 @@ namespace SoulsRevive.Cross
             Raylib.DrawRectangle(284, 22, 4, 16, gear);
             Raylib.DrawRectangle(278, 28, 16, 4, gear);
             Raylib.DrawRectangle(284, 28, 4, 4, HexColor(CrossTheme.PanelHex));
-            if (DrawButton("_", 304, 16, 28, 28, false, mouse, click)) Raylib.MinimizeWindow();
+            if (DrawButton("", 304, 16, 28, 28, false, mouse, click)) { EnterMascot(); return; }
+            // Small knight helmet: turns the window into the desktop mascot.
+            Raylib.DrawRectangle(310 + 6, 23, 2, 2, gear);
+            Raylib.DrawRectangle(310 + 3, 25, 8, 9, gear);
+            Raylib.DrawRectangle(310 + 1, 34, 12, 3, gear);
+            Raylib.DrawRectangle(310 + 4, 28, 6, 1, HexColor(CrossTheme.PanelHex));
+            Raylib.DrawRectangle(310 + 5, 31, 1, 1, HexColor(CrossTheme.PanelHex));
+            Raylib.DrawRectangle(310 + 8, 31, 1, 1, HexColor(CrossTheme.PanelHex));
             if (DrawButton("X", 336, 16, 28, 28, false, mouse, click)) { quit = true; return; }
 
             if (DrawButton(Ui.WorkingMode, 20, 72, 168, 30, !p.Chill, mouse, click)) engine.SetChill(false);
@@ -735,6 +863,7 @@ namespace SoulsRevive.Cross
             audio?.Dispose();
             Raylib.UnloadTexture(sceneTexture);
             Raylib.UnloadTexture(previewTexture);
+            Raylib.UnloadTexture(mascotTexture);
             Raylib.UnloadFont(font);
             Raylib.CloseWindow();
         }

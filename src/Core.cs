@@ -71,12 +71,17 @@ namespace SoulsRevive
         [DataMember] public int IdleMinutes = 5;
         [DataMember] public bool FocusOnDue;
         [DataMember] public List<DayRecord> History = new List<DayRecord>();
+        // Desktop mascot: whether it was showing when the app closed, and where it sits.
+        [DataMember] public bool MascotMode;
+        [DataMember] public int MascotX = int.MinValue;
+        [DataMember] public int MascotY = int.MinValue;
 
         [OnDeserializing] void Defaults(StreamingContext context)
         {
             WorkMinutes = 30; BreakMinutes = 3; Remaining = 1800; AlwaysOnTop = true; Sound = true;
             X = Y = int.MinValue; Language = "tr"; FireVolume = 35; AmbienceVolume = 25; MusicVolume = 20;
             LongBreakMinutes = 15; IdleMinutes = 5; History = new List<DayRecord>();
+            MascotX = MascotY = int.MinValue;
         }
 
         public static string DayKey(DateTime time) { return time.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }

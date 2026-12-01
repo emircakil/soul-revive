@@ -17,11 +17,12 @@ namespace SoulsRevive
         readonly ContextMenuStrip menu;
         readonly ToolStripMenuItem showItem, modeItem, settingsItem, quitItem;
         readonly EmberButton primary, secondary, workMode, chillMode;
-        readonly EmberButton settingsButton, minimizeButton, closeButton, statsButton;
+        readonly EmberButton settingsButton, mascotButton, closeButton, statsButton;
+        MascotForm mascot;
         readonly Soundscape audio = new Soundscape();
         readonly WorkRoutine workRoutine = new WorkRoutine();
         int lastTick = Environment.TickCount, frame, chillFrame, saveTicks, kneel;
-        bool exiting, dragging, startHidden, showQuietly;
+        bool exiting, dragging, startHidden, showQuietly, startAsMascot;
         Point dragOffset;
         string message = "";
         DateTime messageUntil;
@@ -30,6 +31,9 @@ namespace SoulsRevive
         public Companion(Preferences p, bool preview, bool startHidden)
         {
             this.startHidden = startHidden && !preview;
+            // Reopen as the desktop mascot if that is how the app was left (not at sign-in: that stays quiet in the tray).
+            startAsMascot = p.MascotMode && !preview && !startHidden;
+            if (startAsMascot) this.startHidden = true;
             engine = new TimerEngine(p); L.Language = p.Language; Theme.Light = p.LightMode; PixelArt.Equipped = KnightEquipment.From(p);
             chillFrame = preview ? PixelArt.TavernArrivalFrames + 36 : 0;
             kneel = engine.Due ? PixelArt.KneelFrames : 0;
@@ -44,7 +48,8 @@ namespace SoulsRevive
             chillMode = Button(Ui.ChillMode, 196, 74, 168, 30, delegate { engine.SetChill(true); }, false);
             settingsButton = Button("", 272, 18, 28, 28, OpenSettings, false);
             settingsButton.GearIcon = true;
-            minimizeButton = Button("_", 304, 18, 28, 28, delegate { WindowState = FormWindowState.Minimized; }, false);
+            mascotButton = Button("", 304, 18, 28, 28, EnterMascot, false);
+            mascotButton.MascotIcon = true;
             closeButton = Button("X", 336, 18, 28, 28, Hide, false);
             statsButton = Button(Ui.StatisticsButton, 20, 544, 344, 32, OpenStats, false);
             menu = new ContextMenuStrip { Font = PixelFont.Create(Dpi.S(16)), BackColor = Theme.Panel, ForeColor = Theme.Text };
@@ -83,6 +88,7 @@ namespace SoulsRevive
                 }
                 UpdateControls();
                 if (Visible && WindowState != FormWindowState.Minimized) Invalidate();
+                if (mascot != null && mascot.Visible) mascot.Tick(frame);
             };
             if (!preview) { SystemEvents.PowerModeChanged += OnPower; SystemEvents.SessionSwitch += OnSession; timer.Start(); audio.Apply(p); }
             UpdateControls();
@@ -109,6 +115,7 @@ namespace SoulsRevive
                 startHidden = false;
                 if (!IsHandleCreated) CreateHandle();
                 value = false;
+                if (startAsMascot) BeginInvoke((Action)EnterMascot);
             }
             base.SetVisibleCore(value);
         }
@@ -134,7 +141,30 @@ namespace SoulsRevive
         }
         void Save() { Save(false); }
         void Save(bool authoritative) { if (!Storage.Save(engine.P, authoritative)) { message = Ui.SaveFailed; messageUntil = DateTime.Now.AddSeconds(10); } }
-        void Reveal() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+        internal bool MascotShowing { get { return mascot != null && mascot.Visible; } }
+        internal void Reveal() { LeaveMascot(); Show(); WindowState = FormWindowState.Normal; Activate(); }
+
+        /// <summary>Hides the window and leaves the knight on the desktop as a small transparent mascot.</summary>
+        internal void EnterMascot()
+        {
+            var p = engine.P;
+            if (mascot == null)
+            {
+                mascot = new MascotForm(engine, menu);
+                mascot.RestoreRequested += Reveal;
+                mascot.Moved += delegate (Point at) { p.MascotX = at.X; p.MascotY = at.Y; Save(); };
+            }
+            mascot.Place(p.MascotX, p.MascotY);
+            mascot.Tick(frame);
+            mascot.Show();
+            Hide();
+            if (!p.MascotMode) { p.MascotMode = true; Save(); }
+        }
+        void LeaveMascot()
+        {
+            if (mascot != null && mascot.Visible) mascot.Hide();
+            if (engine.P.MascotMode) { engine.P.MascotMode = false; Save(); }
+        }
         /// <summary>Shows the window without taking keyboard focus, and flashes the taskbar button.</summary>
         void RevealQuietly()
         {
@@ -142,7 +172,7 @@ namespace SoulsRevive
             else if (WindowState == FormWindowState.Minimized) NativeWindowing.ShowNoActivate(Handle);
             NativeWindowing.Flash(Handle);
         }
-        internal void Quit() { exiting = true; Close(); }
+        internal void Quit() { exiting = true; if (mascot != null) mascot.Hide(); Close(); }
         void OnChanged(TimerEvent reason)
         {
             if (reason == TimerEvent.Mode) chillFrame = 0;
@@ -150,7 +180,8 @@ namespace SoulsRevive
             if (reason == TimerEvent.Due)
             {
                 Notify(Ui.DueTitle, Ui.DueText);
-                if (engine.P.FocusOnDue) Reveal(); else RevealQuietly();
+                if (engine.P.FocusOnDue) Reveal();
+                else if (mascot == null || !mascot.Visible) RevealQuietly(); // The mascot shows its own alert.
             }
             if (reason == TimerEvent.Revived) { message = Ui.RevivedBanner; messageUntil = DateTime.Now.AddSeconds(8); Notify(Ui.RevivedTitle, Ui.RevivedText); }
             lastTick = Environment.TickCount;
@@ -166,7 +197,7 @@ namespace SoulsRevive
             SetText(workMode, Ui.WorkingMode); SetText(chillMode, Ui.ChillMode);
             if (workMode.Primary == p.Chill) { workMode.Primary = !p.Chill; chillMode.Primary = p.Chill; workMode.Invalidate(); chillMode.Invalidate(); }
             SetText(statsButton, Ui.StatisticsButton);
-            settingsButton.AccessibleName = Ui.Settings; minimizeButton.AccessibleName = Ui.Minimize; closeButton.AccessibleName = Ui.HideToTray;
+            settingsButton.AccessibleName = Ui.Settings; mascotButton.AccessibleName = Ui.MascotButton; closeButton.AccessibleName = Ui.HideToTray;
             showItem.Text = L.Text("Şövalyeyi göster", "Show knight");
             modeItem.Text = p.Chill ? L.Text("Çalışmaya başla", "Start working") : L.Text("Çalışmıyorum", "Chill mode");
             settingsItem.Text = Ui.Settings; quitItem.Text = L.Text("Çıkış", "Quit");
@@ -238,7 +269,94 @@ namespace SoulsRevive
         }
         protected override void OnFormClosing(FormClosingEventArgs e) { Save(); if (!exiting && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; } base.OnFormClosing(e); }
         protected override void Dispose(bool disposing)
-        { if (disposing) { SystemEvents.PowerModeChanged -= OnPower; SystemEvents.SessionSwitch -= OnSession; timer.Stop(); timer.Dispose(); audio.Dispose(); tray.Visible = false; tray.Dispose(); menu.Dispose(); if (Icon != null) Icon.Dispose(); } base.Dispose(disposing); }
+        { if (disposing) { SystemEvents.PowerModeChanged -= OnPower; SystemEvents.SessionSwitch -= OnSession; timer.Stop(); timer.Dispose(); audio.Dispose(); tray.Visible = false; tray.Dispose(); if (mascot != null) mascot.Dispose(); menu.Dispose(); if (Icon != null) Icon.Dispose(); } base.Dispose(disposing); }
+    }
+
+    /// <summary>
+    /// The knight as a borderless, always-on-top desktop mascot. Magenta is the transparency key: the
+    /// pixel art and pixel font are never anti-aliased, so no edge pixel can blend with it. Clicks on
+    /// transparent pixels pass through to the desktop.
+    /// </summary>
+    sealed class MascotForm : Form
+    {
+        const int Scale3 = 3, CaptionHeight = 24;
+        static readonly Color Key = Color.FromArgb(255, 0, 255);
+        readonly TimerEngine engine;
+        readonly ToolTip tip = new ToolTip();
+        int frame;
+        bool dragging, moved;
+        Point dragOffset;
+        public event Action RestoreRequested;
+        public event Action<Point> Moved;
+
+        public MascotForm(TimerEngine engine, ContextMenuStrip menu)
+        {
+            this.engine = engine;
+            Text = "Soul Revive"; AccessibleName = Ui.MascotButton;
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None; DoubleBuffered = true;
+            BackColor = Key; TransparencyKey = Key;
+            ClientSize = new Size(Dpi.S(PixelArt.MascotWidth * Scale3), Dpi.S(PixelArt.MascotHeight * Scale3 + CaptionHeight));
+            ContextMenuStrip = menu;
+            tip.SetToolTip(this, Ui.MascotHint);
+            MouseDown += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) { dragging = true; moved = false; dragOffset = e.Location; Capture = true; } };
+            MouseMove += delegate (object s, MouseEventArgs e)
+            {
+                if (!dragging) return;
+                var next = new Point(Cursor.Position.X - dragOffset.X, Cursor.Position.Y - dragOffset.Y);
+                if (Math.Abs(next.X - Left) + Math.Abs(next.Y - Top) > 0) { moved = true; Location = next; }
+            };
+            MouseUp += delegate
+            {
+                if (!dragging) return;
+                dragging = false; Capture = false;
+                if (!moved) return;
+                var a = Screen.FromControl(this).WorkingArea;
+                Location = new Point(Math.Max(a.Left, Math.Min(Left, a.Right - Width)), Math.Max(a.Top, Math.Min(Top, a.Bottom - Height)));
+                if (Moved != null) Moved(Location);
+            };
+            DoubleClick += delegate { if (RestoreRequested != null) RestoreRequested(); };
+        }
+
+        /// <summary>Uses the saved spot when it is on a screen, otherwise the bottom-right corner above the taskbar.</summary>
+        public void Place(int x, int y)
+        {
+            foreach (var screen in Screen.AllScreens)
+                if (screen.WorkingArea.Contains(new Rectangle(x, y, Width, Height))) { Location = new Point(x, y); return; }
+            var area = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(area.Right - Width - 24, area.Bottom - Height - 8);
+        }
+
+        public void Tick(int value)
+        {
+            frame = value;
+            tip.SetToolTip(this, Ui.MascotHint);
+            Invalidate();
+        }
+
+        // A tool window (WS_EX_TOOLWINDOW) stays out of Alt+Tab; it is shown without taking focus.
+        protected override CreateParams CreateParams { get { var cp = base.CreateParams; cp.ExStyle |= 0x80; return cp; } }
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Key);
+            Dpi.Prepare(g);
+            g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
+            using (var sprite = PixelArt.Mascot(PixelArt.MascotPoseFor(engine), frame))
+                g.DrawImage(sprite, new Rectangle(0, 0, PixelArt.MascotWidth * Scale3, PixelArt.MascotHeight * Scale3));
+            g.PixelOffsetMode = PixelOffsetMode.Default;
+            // Dark outline around light text: readable on any wallpaper, and never anti-aliased.
+            var area = new Rectangle(0, PixelArt.MascotHeight * Scale3, PixelArt.MascotWidth * Scale3, CaptionHeight);
+            string caption = Ui.MascotCaption(engine);
+            for (int dx = -2; dx <= 2; dx += 2)
+                for (int dy = -2; dy <= 2; dy += 2)
+                    if (dx != 0 || dy != 0) Theme.Label(g, caption, 11, Color.FromArgb(20, 23, 28), new Rectangle(area.X + dx, area.Y + dy, area.Width, area.Height), ContentAlignment.MiddleCenter);
+            Theme.Label(g, caption, 11, engine.Due ? Color.FromArgb(255, 214, 140) : Color.FromArgb(241, 232, 207), area, ContentAlignment.MiddleCenter);
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) tip.Dispose(); base.Dispose(disposing); }
     }
 
     static class NativeWindowing

@@ -16,6 +16,12 @@ The knight enters the tavern, settles into the chair, joins Solaire, and shares 
 
 ![The knight arrives at the tavern, toasts with Solaire, and shares a drink](assets/readme/solaire-chill.gif)
 
+### Mascot mode — a knight on your desktop
+
+The helmet button shrinks the app into a small transparent knight that sits on your desktop with the timer under him. From left to right: reading while you work, asleep during a break, sipping from a mug in chill mode, and waving when a break is due. This is a **30-second loop**.
+
+![The desktop mascot reading a book, sleeping, drinking from a mug, and waving with an exclamation mark](assets/readme/mascot-mode.gif)
+
 These GIFs are rendered from the application's current pixel animation code. Run `./export-readme-gifs.ps1` to regenerate them after animation changes.
 
 ## Install
@@ -92,7 +98,8 @@ Windows scales the whole interface with the display (125%, 150%, 200%…) instea
 - **Duraklat / Pause:** freezes the timer and work statistics. Sleep, screen lock or a timer gap over five seconds also pauses work. Resume manually when you return.
 - **Boştayken duraklat / Pause when idle (opt-in):** if the keyboard and mouse are unused for the chosen number of minutes, the timer pauses and that idle time is removed from your work statistics. Only the time of the last input is read, never its content.
 - When a break is due, Soul Revive notifies you and flashes its taskbar button without stealing keyboard focus. Turn on **Mola zamanı pencereyi öne getir / Bring the window forward when a break is due** to have it jump in front instead.
-- Open Settings with the title-bar gear button. On Windows, **_** minimizes to the taskbar and **X** hides the app to the tray; the timer continues in both cases. Restore the minimized window from the taskbar, or double-click the tray bonfire to reveal it. Right-click the tray icon and choose **Çıkış / Quit** to exit. When started at Windows sign-in, the app waits in the tray instead of opening on top of your desktop. On macOS/Linux, minimize keeps running and close saves and quits.
+- Open Settings with the title-bar gear button. **X** hides the app to the tray on Windows (the timer keeps running) and saves and quits on macOS/Linux. Double-click the tray bonfire to reveal the window; right-click it and choose **Çıkış / Quit** to exit. When started at Windows sign-in, the app waits in the tray instead of opening on top of your desktop.
+- **Maskot modu / Mascot mode:** the helmet button next to the gear turns the window into a small knight on your desktop, with the timer under him. He reads a book while you work (turning a page now and then), falls asleep on a log during breaks, sips from a mug and hums in chill mode, and waves with a "!" when a break is due. Drag him anywhere; double-click him (or use the tray menu, or press Esc on macOS/Linux) to bring the window back. Right-click opens the tray menu on Windows. He stays on top, out of the taskbar and Alt+Tab on Windows, and comes back as the mascot the next time you start the app. On Linux, a transparent background needs a compositing desktop (GNOME, KDE and most others).
 
 ## Settings and statistics
 
@@ -162,7 +169,7 @@ Outputs:
 - `bin/soul-revive-macos-arm64.tar.gz`, `bin/soul-revive-macos-x64.tar.gz` — macOS app bundles.
 - Each portable archive has a `.sha256` file. The release job creates one combined `SHA256SUMS.txt`.
 
-`verify.ps1` covers Windows timers, snooze, long breaks, idle rollback, history and streaks, statistics reset, migration, recovery, localization, seamless sound loops, artwork, installer and updater rollback. `verify-cross.ps1` covers the shared core, fractional break accounting, expired-session reload, midnight rollover, atomic profile recovery, single-instance hand-off, crash logging, autostart files, update checks, every animation frame, equipment, sound synthesis, Turkish glyphs and settings transactions. It exports 40 UI previews across both languages/themes. Test profiles are isolated from real statistics.
+`verify.ps1` covers Windows timers, snooze, long breaks, idle rollback, history and streaks, statistics reset, migration, recovery, localization, seamless sound loops, artwork, installer and updater rollback. `verify-cross.ps1` covers the shared core, fractional break accounting, expired-session reload, midnight rollover, atomic profile recovery, single-instance hand-off, crash logging, autostart files, update checks, every animation frame, equipment, sound synthesis, Turkish glyphs and settings transactions. It exports 40 UI previews across both languages/themes plus the desktop mascot. Test profiles are isolated from real statistics.
 
 User-visible text, formats and the colour palette live in `src/Presentation.cs`, and sound synthesis in `src/SoundSynth.cs`; both shells use them, so Windows and macOS/Linux stay consistent.
 
